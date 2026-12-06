@@ -989,6 +989,8 @@
         privs:
           'SELECT': false
 
+# Partial revokes will work for all of version but will not be idempotent.
+# Idempotency tested in separate file.
 - name: Parially revoke db wildcard
   register: result
   community.clickhouse.clickhouse_grants:
