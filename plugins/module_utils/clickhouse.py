@@ -175,7 +175,7 @@ def _quote_ident_with_wildcard(module, ident):
     """Quote an identifier, allowing a single trailing '*' wildcard
     which is emitted OUTSIDE the backticks: `base`*"""
     if ident == '*' or ident is None:
-        return '*', True
+        return '*', False
     elif ident.endswith('*'):
         base = ident[:-1]
         validate_identifier(module, base)
@@ -201,7 +201,7 @@ def normalize_db_table(module, client, database, table):
     normalized_table, table_wildcard = _quote_ident_with_wildcard(module, table)
     normalized_database, database_wildcard = _quote_ident_with_wildcard(module, database)
     # If db.* or db*.*
-    if normalized_table == '*' and table_wildcard:
+    if normalized_table == '*':
         return f"{normalized_database}.*"
     # Incorrect db*.table*
     elif database_wildcard:
