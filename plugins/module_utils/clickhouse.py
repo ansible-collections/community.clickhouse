@@ -171,25 +171,43 @@ def validate_identifier(module, name, context="identifier"):
     return name
 
 
+def _quote_ident_with_wildcard(module, ident):
+    """Quote an identifier, allowing a single trailing '*' wildcard
+    which is emitted OUTSIDE the backticks: `base`*"""
+    if ident == '*' or ident is None:
+        return '*', False
+    elif ident.endswith('*'):
+        base = ident[:-1]
+        validate_identifier(module, base)
+        return f"`{base}`*", True
+    validate_identifier(module, ident)
+    return f"`{ident}`", False
+
+
 def normalize_db_table(module, client, database, table):
     """We want to make sure target is correct.
     When passed without db, default for session will apply and it can break idempotency.
     Ex:
-        db, table → `db`.`table`
-        None, table    → `default`.`table`
-        db, *     → `db`.*
-        db, None → `db`.*
+        db, table       → `db`.`table`
+        None, table     → `default`.`table`
+        db, *           → `db`.*
+        db, None        → `db`.*
+        db*, None       → `db`*.*
+        db, table*      → `db`.`table`*
     """
     if not database:
         query = "SELECT currentDatabase()"
         database = execute_query(module, client, query)[0][0]
-    else:
-        validate_identifier(module, database)
-    if not table or table == '*':
-        return f"`{database}`.*"
-    else:
-        validate_identifier(module, table)
-    return f"`{database}`.`{table}`"
+    normalized_table, table_wildcard = _quote_ident_with_wildcard(module, table)
+    normalized_database, database_wildcard = _quote_ident_with_wildcard(module, database)
+    # If db.* or db*.*
+    if normalized_table == '*':
+        return f"{normalized_database}.*"
+    # Incorrect db*.table*
+    elif database_wildcard:
+        module.fail_json(f'Incorrect wildcard usage: {normalized_database}.{normalized_table}.')
+    # Other correct. db.table, db.table*
+    return f"{normalized_database}.{normalized_table}"
 
 
 def to_bytes_data(value):

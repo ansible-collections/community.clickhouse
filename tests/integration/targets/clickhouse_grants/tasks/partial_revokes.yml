@@ -942,3 +942,77 @@
   community.clickhouse.clickhouse_user:
     name: test_user
     state: absent
+
+- name: Create test user
+  community.clickhouse.clickhouse_user:
+    name: test_user
+    state: present
+
+- name: Grant db level privileges
+  register: result
+  community.clickhouse.clickhouse_grants:
+    state: present
+    grantee: test_user
+    privileges:
+      - object: 'foo.*'
+        privs:
+          'SELECT': false
+
+- name: Parially revoke table wildcard
+  register: result
+  community.clickhouse.clickhouse_grants:
+    state: present
+    grantee: test_user
+    partial_revokes:
+      - object: 'foo.bar*'
+        privs:
+          - "SELECT"
+
+- name: Get grants for test_user
+  register: result
+  community.clickhouse.clickhouse_client:
+    execute: "SHOW GRANTS FOR test_user"
+
+- name: Assert that privileges were revoked
+  assert:
+    that:
+      - result.changed == true
+      - "['REVOKE SELECT ON foo.bar* FROM test_user'] in result.result"
+
+- name: Grant global privileges
+  register: result
+  community.clickhouse.clickhouse_grants:
+    state: present
+    grantee: test_user
+    privileges:
+      - object: '*.*'
+        privs:
+          'SELECT': false
+
+# Partial revokes will work for all of version but will not be idempotent.
+# Idempotency tested in separate file.
+- name: Parially revoke db wildcard
+  register: result
+  community.clickhouse.clickhouse_grants:
+    state: present
+    grantee: test_user
+    partial_revokes:
+      - object: 'foo*.*'
+        privs:
+          - "SELECT"
+
+- name: Get grants for test_user
+  register: result
+  community.clickhouse.clickhouse_client:
+    execute: "SHOW GRANTS FOR test_user"
+
+- name: Assert that privileges were revoked
+  assert:
+    that:
+      - result.changed == true
+      - "['REVOKE SELECT ON foo*.* FROM test_user'] in result.result"
+
+- name: drop test user
+  community.clickhouse.clickhouse_user:
+    name: test_user
+    state: absent

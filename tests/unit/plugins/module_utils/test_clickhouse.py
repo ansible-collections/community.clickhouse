@@ -112,6 +112,9 @@ def test_normalize_db_table_with_db_call(mocker, table, expected):
     ("db", "tab", "`db`.`tab`"),
     ("db", "*", "`db`.*"),
     ("_db", "tab", "`_db`.`tab`"),
+    ("db*", "*", "`db`*.*"),
+    ("db", "table*", "`db`.`table`*"),
+    ("db", None, "`db`.*"),
 ])
 def test_normalize_db_table_without_db_call(mocker, database, table, expected):
     mock_module = mocker.MagicMock()
@@ -123,6 +126,23 @@ def test_normalize_db_table_without_db_call(mocker, database, table, expected):
     result = normalize_db_table(mock_module, mock_client, database, table)
 
     assert result == expected
+    mock_module.fail_json.assert_not_called()
+    mock_execute_query.assert_not_called()
+
+
+@pytest.mark.parametrize("database,table", [
+    ("db*", "tab*"),
+])
+def test_normalize_incorrect_value(mocker, database, table):
+    mock_module = mocker.MagicMock()
+    mock_module.fail_json = mocker.MagicMock()
+    mock_client = mocker.MagicMock()
+    mock_execute_query = mocker.patch("ansible_collections.community.clickhouse.plugins.module_utils.clickhouse.execute_query",
+                                      return_value=[('current_db',)])
+
+    normalize_db_table(mock_module, mock_client, database, table)
+
+    mock_module.fail_json.assert_called_once()
     mock_execute_query.assert_not_called()
 
 

@@ -292,15 +292,25 @@ executed_statements = []
 # Compile regex pattern once for performance
 GRANT_REGEX = re.compile(r'GRANT (.+?) ON (.+?) TO .+?( WITH GRANT OPTION)?(?: ON CLUSTER .+)?$')
 # Columns for system.grants and keys for dictionaries in _grants
-grants_columns = ['access_type', 'access_object', 'database', 'table', 'column', 'is_partial_revoke', 'grant_option']
+grants_columns = ['access_type', 'access_object', 'database', 'table', 'column', 'is_partial_revoke', 'grant_option', 'is_wildcard']
 
 
 def grants_select_columns(server_version):
-    """Return system.grants columns to select. Before 25.8 there is no access_object column."""
+    """Return system.grants columns to select.
+    Before 25.8 there is no access_object column.
+    Before 26.7 thwew is no is_wildcard column.
+    """
+    _GRANTS_COLUMN_OVERRIDES = {}
     if server_version['year'] < 25 or (server_version['year'] == 25 and server_version['feature'] < 8):
-        # Fill with default, so rows keep the same keys on every version.
-        return ["'' AS access_object" if col == 'access_object' else col for col in grants_columns]
-    return list(grants_columns)
+        _GRANTS_COLUMN_OVERRIDES = {
+            'access_object': "'' AS access_object",
+            'is_wildcard': "'' AS is_wildcard",
+        }
+    elif server_version['year'] == 25 or (server_version['year'] == 26 and server_version['feature'] < 7):
+        _GRANTS_COLUMN_OVERRIDES = {
+            'is_wildcard': "'' AS is_wildcard",
+        }
+    return [_GRANTS_COLUMN_OVERRIDES.get(col, col) for col in grants_columns]
 
 
 def grant_level(grant):
@@ -426,6 +436,32 @@ class ClickHouseGrants():
 
         return (None, None, '' if obj == '*' else obj)
 
+    def _extract_wildcard_from_obj(self, obj):
+        """Take obj like db.tab and extract each object with wildcard flag."""
+        db, tbl = obj.split('.', 1)
+        database = None if db == '*' else db
+        table = None if tbl == '*' else tbl
+        # *.*
+        if database is None and table is None:
+            return None, None, False
+        # db[*].tab*
+        if table and table.endswith('*'):
+            # db*.tab*
+            if not database or database.endswith('*'):
+                self.module.fail_json(f'Incorrect obj passed. Wildcard not allowed in database and table together: {obj}')
+            return database, table[:-1], True
+        # *.[...]
+        if not database:
+            self.module.fail_json(f'Incorrect obj passed. Wildcard not allowed in database when table passed: {obj}')
+        # db*.[...]
+        if database.endswith('*'):
+            # db*.tab
+            if table is not None:
+                self.module.fail_json(f'Incorrect obj passed. Wildcard only allowed only on one object: {obj}')
+            return database[:-1], None, True
+        # db.tab
+        return database, table, False
+
     def _partial_revoke_exists(self, obj, stmt, col=None):
         """Return True if the grantee has a partial revoke on exactly this object."""
         database, table, access_object = self._split_object(obj)
@@ -493,13 +529,13 @@ class ClickHouseGrants():
         rows = []
         for privs, obj, is_grant_option in to_grant:
             if '.' in obj:
-                db, tbl = obj.split('.', 1)
-                database = None if db == '*' else db
-                table = None if tbl == '*' else tbl
+                database, table, is_wildcard = self._extract_wildcard_from_obj(obj)
                 access_object = ''
             else:
                 database = None
                 table = None
+                # Seems like wildcard should never appear on this level
+                is_wildcard = 0
                 access_object = '' if obj == '*' else obj
             for stmt, cols in privs.items():
                 # Iterate over granted columns or fill single entry for all column grant.
@@ -512,6 +548,7 @@ class ClickHouseGrants():
                         'column': col,
                         'is_partial_revoke': 0,
                         'grant_option': is_grant_option,
+                        'is_wildcard': is_wildcard,
                     })
 
         return rows
@@ -638,12 +675,10 @@ class ClickHouseGrants():
     def _grant_matches_object(self, grant, obj):
         """Return True if grant applies to the requested object."""
         if '.' in obj:
-            db, tbl = obj.split('.', 1)
-            database = None if db == '*' else db
-            table = None if tbl == '*' else tbl
+            database, table, is_wildcard = self._extract_wildcard_from_obj(obj)
 
             return (
-                # Exact object
+                # Exact object or wildcard foo.bar[*]
                 (
                     grant['database'] == database
                     and grant['table'] == table
@@ -653,7 +688,7 @@ class ClickHouseGrants():
                     grant['database'] is None
                     and grant['table'] is None
                 )
-                # db.*
+                # db[*].*
                 or (
                     grant['database'] == database
                     and grant['table'] is None

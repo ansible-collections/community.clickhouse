@@ -18,10 +18,12 @@
   community.clickhouse.clickhouse_info:
     limit: version
 
-- name: Set whether single element objects are supported
+- name: Set whether tested features are available in this version
   set_fact:
     objects_supported: "{{ (server_info['version']['year'] | int == 25 and server_info['version']['feature'] | int >= 8)
                                    or server_info['version']['year'] | int > 25 }}"
+    wildcard_supported: "{{ (server_info['version']['year'] | int == 26 and server_info['version']['feature'] | int >= 8)
+                                   or server_info['version']['year'] | int > 26 }}"
 
 - name: Test partial revokes
   import_tasks: partial_revokes.yml
@@ -29,3 +31,7 @@
 - name: Test supported objects in newer version
   import_tasks: objects.yml
   when: objects_supported
+
+- name: Test wildcard objects in newer version
+  import_tasks: wildcard.yml
+  when: wildcard_supported

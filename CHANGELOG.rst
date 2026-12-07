@@ -4,6 +4,26 @@ Ansible community.clickhouse collection changelog Release Notes
 
 .. contents:: Topics
 
+v2.5.0
+======
+
+Release Summary
+---------------
+
+This is a minor release of the ``community.clickhouse`` collection. Release contains mostly changes in ``clickhouse_grants`` module.
+
+Minor Changes
+-------------
+
+- clickhouse_grants - ``state=absent`` with the ``partial_revokes`` option now removes only the listed partial revokes instead of revoking all privileges.
+- clickhouse_grants - partial revokes no longer require ClickHouse 25.8 or later. Single element objects like ``POSTGRES`` still do.
+
+Bugfixes
+--------
+
+- clickhouse_grants - make passing wildcard in obj idempotent. For now only same scope is detected ex foo.bar == foo.bar*. Only partial revokes affected. Required ClickHouse version 26.7 or later.
+- clickhouse_grants - properly handle wildcard passed in obj. Previously it was normalized and passed literal string not wildcard. Only partial revokes was effected. Ex. db.table* → `db`.`table`*
+
 v2.4.0
 ======
 

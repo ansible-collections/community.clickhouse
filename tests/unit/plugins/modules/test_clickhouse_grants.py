@@ -18,18 +18,22 @@ from ansible_collections.community.clickhouse.plugins.modules.clickhouse_grants 
     'server_version,expected',
     [
         # No access_object column before 25.8
-        ({'year': 24, 'feature': 12}, "'' AS access_object"),
-        ({'year': 25, 'feature': 3}, "'' AS access_object"),
-        ({'year': 25, 'feature': 8}, 'access_object'),
-        ({'year': 26, 'feature': 1}, 'access_object'),
+        # No is_wildcard before 26.7
+        ({'year': 24, 'feature': 12}, {"access_object": "'' AS access_object", "is_wildcard": "'' AS is_wildcard"}),
+        ({'year': 25, 'feature': 3}, {"access_object": "'' AS access_object", "is_wildcard": "'' AS is_wildcard"}),
+        ({'year': 25, 'feature': 8}, {"access_object": 'access_object', "is_wildcard": "'' AS is_wildcard"}),
+        ({'year': 26, 'feature': 1}, {"access_object": 'access_object', "is_wildcard": "'' AS is_wildcard"}),
+        ({'year': 26, 'feature': 7}, {"access_object": 'access_object', "is_wildcard": 'is_wildcard'}),
+        ({'year': 26, 'feature': 8}, {"access_object": 'access_object', "is_wildcard": 'is_wildcard'}),
     ]
 )
 def test_grants_select_columns(server_version, expected):
     columns = grants_select_columns(server_version)
 
-    assert columns[grants_columns.index('access_object')] == expected
     assert len(columns) == len(grants_columns)
-    assert 'access_object' in grants_columns
+    for col_name, expected_expr in expected.items():
+        assert col_name in grants_columns
+        assert columns[grants_columns.index(col_name)] == expected_expr
 
 
 class TestGrantRegex:
@@ -457,31 +461,31 @@ class TestClickHouseGrantsPartialRevokes:
             # Exact table match
             (
                 {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-                 'column': None, 'is_partial_revoke': 1, 'grant_option': 0},
+                 'column': None, 'is_partial_revoke': 1, 'grant_option': 0, 'is_wildcard': 0},
                 "foo.bar", "SELECT", None, True,
             ),
             # Privilege name is case insensitive
             (
                 {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-                 'column': None, 'is_partial_revoke': 1, 'grant_option': 0},
+                 'column': None, 'is_partial_revoke': 1, 'grant_option': 0, 'is_wildcard': 0},
                 "foo.bar", "select", None, True,
             ),
             # Regular grant is not a revoke
             (
                 {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-                 'column': None, 'is_partial_revoke': 0, 'grant_option': 0},
+                 'column': None, 'is_partial_revoke': 0, 'grant_option': 0, 'is_wildcard': 0},
                 "foo.bar", "SELECT", None, False,
             ),
             # Different privilege
             (
                 {'access_type': 'INSERT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-                 'column': None, 'is_partial_revoke': 1, 'grant_option': 0},
+                 'column': None, 'is_partial_revoke': 1, 'grant_option': 0, 'is_wildcard': 0},
                 "foo.bar", "SELECT", None, False,
             ),
             # Broader revoke does not count
             (
                 {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': None,
-                 'column': None, 'is_partial_revoke': 1, 'grant_option': 0},
+                 'column': None, 'is_partial_revoke': 1, 'grant_option': 0, 'is_wildcard': 0},
                 "foo.bar", "SELECT", None, False,
             ),
             # Narrower revoke does not count
@@ -499,7 +503,7 @@ class TestClickHouseGrantsPartialRevokes:
             # Column revoke
             (
                 {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-                 'column': 'a', 'is_partial_revoke': 1, 'grant_option': 0},
+                 'column': 'a', 'is_partial_revoke': 1, 'grant_option': 0, 'is_wildcard': 0},
                 "foo.bar", "SELECT", "a", True,
             ),
             # Different column
@@ -511,7 +515,7 @@ class TestClickHouseGrantsPartialRevokes:
             # Column revoke is not a table level revoke
             (
                 {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-                 'column': 'a', 'is_partial_revoke': 1, 'grant_option': 0},
+                 'column': 'a', 'is_partial_revoke': 1, 'grant_option': 0, 'is_wildcard': 0},
                 "foo.bar", "SELECT", None, False,
             ),
             # Access object revoke
@@ -523,7 +527,7 @@ class TestClickHouseGrantsPartialRevokes:
             # Different access object
             (
                 {'access_type': 'READ', 'access_object': 'MYSQL', 'database': None, 'table': None,
-                 'column': None, 'is_partial_revoke': 1, 'grant_option': 0},
+                 'column': None, 'is_partial_revoke': 1, 'grant_option': 0, 'is_wildcard': 0},
                 "POSTGRES", "READ", None, False,
             ),
         ]
@@ -543,43 +547,43 @@ class TestClickHouseGrantsPartialRevokes:
             # Database parent with grant option
             (
                 {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': None,
-                 'column': None, 'is_partial_revoke': 0, 'grant_option': 1},
+                 'column': None, 'is_partial_revoke': 0, 'grant_option': 1, 'is_wildcard': 0},
                 "foo.bar", "SELECT", True,
             ),
             # Global parent with grant option
             (
                 {'access_type': 'SELECT', 'access_object': '', 'database': None, 'table': None,
-                 'column': None, 'is_partial_revoke': 0, 'grant_option': 1},
+                 'column': None, 'is_partial_revoke': 0, 'grant_option': 1, 'is_wildcard': 0},
                 "foo.bar", "SELECT", True,
             ),
             # ALL is a parent for any privilege
             (
                 {'access_type': 'ALL', 'access_object': '', 'database': 'foo', 'table': None,
-                 'column': None, 'is_partial_revoke': 0, 'grant_option': 1},
+                 'column': None, 'is_partial_revoke': 0, 'grant_option': 1, 'is_wildcard': 0},
                 "foo.bar", "SELECT", True,
             ),
             # Parent without grant option
             (
                 {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': None,
-                 'column': None, 'is_partial_revoke': 0, 'grant_option': 0},
+                 'column': None, 'is_partial_revoke': 0, 'grant_option': 0, 'is_wildcard': 0},
                 "foo.bar", "SELECT", False,
             ),
             # Grant option revoke is not a parent
             (
                 {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-                 'column': None, 'is_partial_revoke': 1, 'grant_option': 1},
+                 'column': None, 'is_partial_revoke': 1, 'grant_option': 1, 'is_wildcard': 0},
                 "foo.bar", "SELECT", False,
             ),
             # Different privilege
             (
                 {'access_type': 'INSERT', 'access_object': '', 'database': 'foo', 'table': None,
-                 'column': None, 'is_partial_revoke': 0, 'grant_option': 1},
+                 'column': None, 'is_partial_revoke': 0, 'grant_option': 1, 'is_wildcard': 0},
                 "foo.bar", "SELECT", False,
             ),
             # Different database
             (
                 {'access_type': 'SELECT', 'access_object': '', 'database': 'foo2', 'table': None,
-                 'column': None, 'is_partial_revoke': 0, 'grant_option': 1},
+                 'column': None, 'is_partial_revoke': 0, 'grant_option': 1, 'is_wildcard': 0},
                 "foo.bar", "SELECT", False,
             ),
         ]
@@ -593,50 +597,74 @@ class TestClickHouseGrantsPartialRevokes:
         [
             (
                 {'access_type': 'SELECT', 'access_object': '', 'database': None, 'table': None,
-                 'column': None, 'is_partial_revoke': False, 'grant_option': False},
+                 'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False},
                 "foo.*",
                 True,
             ),
             (
                 {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': None,
-                 'column': None, 'is_partial_revoke': False, 'grant_option': False},
+                 'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False},
                 "foo.*",
                 True,
             ),
             (
                 {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': None,
-                 'column': None, 'is_partial_revoke': False, 'grant_option': False},
+                 'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': True},
+                "foo*.*",
+                True,
+            ),
+            (
+                {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': None,
+                 'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False},
                 "foo2.*",
                 False,
             ),
             (
                 {'access_type': 'SELECT', 'access_object': '', 'database': 'foo2', 'table': None,
-                 'column': None, 'is_partial_revoke': False, 'grant_option': False},
+                 'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False},
                 "foo.*",
                 False,
             ),
             (
                 {'access_type': 'SELECT', 'access_object': 'POSTGRES', 'database': None, 'table': None,
-                 'column': None, 'is_partial_revoke': False, 'grant_option': False},
+                 'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False},
                 "*",
                 False,
             ),
             (
                 {'access_type': 'SELECT', 'access_object': '', 'database': None, 'table': None,
-                 'column': None, 'is_partial_revoke': False, 'grant_option': False},
+                 'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False},
                 "*",
                 True,
             ),
             (
                 {'access_type': 'SELECT', 'access_object': 'POSTGRES', 'database': None, 'table': None,
-                 'column': None, 'is_partial_revoke': False, 'grant_option': False},
+                 'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False},
                 "POSTGRES",
                 True,
             ),
             (
                 {'access_type': 'SELECT', 'access_object': '', 'database': None, 'table': None,
-                 'column': None, 'is_partial_revoke': False, 'grant_option': False},
+                 'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False},
                 "POSTGRES",
+                True,
+            ),
+            (
+                {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': None,
+                 'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': True},
+                "foo*.*",
+                True,
+            ),
+            (
+                {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
+                 'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': True},
+                "foo.bar*",
+                True,
+            ),
+            (
+                {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
+                 'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': True},
+                "foo.bar",
                 True,
             ),
         ]
@@ -653,7 +681,7 @@ class TestClickHouseGrantsPartialRevokes:
     def test_privilege_fully_present_db_table_glob(self):
         self.obj._grants = [
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': None,
-             'column': None, 'is_partial_revoke': False, 'grant_option': False}
+             'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False}
         ]
         result = self.obj._privilege_fully_present('foo.*', {'SELECT': []})
         assert result is True
@@ -661,7 +689,7 @@ class TestClickHouseGrantsPartialRevokes:
     def test_privilege_fully_present_db_table_column(self):
         self.obj._grants = [
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-             'column': None, 'is_partial_revoke': False, 'grant_option': False}
+             'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False}
         ]
         result = self.obj._privilege_fully_present('foo.bar', {'SELECT': []})
         assert result is True
@@ -669,7 +697,7 @@ class TestClickHouseGrantsPartialRevokes:
     def test_privilege_fully_present_db_table_column_different(self):
         self.obj._grants = [
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar1',
-             'column': None, 'is_partial_revoke': False, 'grant_option': False}
+             'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False}
         ]
         result = self.obj._privilege_fully_present('foo.bar', {'SELECT': []})
         assert result is False
@@ -677,7 +705,7 @@ class TestClickHouseGrantsPartialRevokes:
     def test_privilege_fully_present_db_table_column_with_column(self):
         self.obj._grants = [
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-             'column': 'col1', 'is_partial_revoke': False, 'grant_option': False}
+             'column': 'col1', 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False}
         ]
         result = self.obj._privilege_fully_present('foo.bar', {'SELECT': ['col1']})
         assert result is True
@@ -685,7 +713,7 @@ class TestClickHouseGrantsPartialRevokes:
     def test_privilege_fully_present_db_table_column_with_column_different(self):
         self.obj._grants = [
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-             'column': 'col1', 'is_partial_revoke': False, 'grant_option': False}
+             'column': 'col1', 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False}
         ]
         result = self.obj._privilege_fully_present('foo.bar', {'SELECT': ['col2']})
         assert result is False
@@ -693,7 +721,7 @@ class TestClickHouseGrantsPartialRevokes:
     def test_privilege_fully_present_db_table_column_with_column_multiple(self):
         self.obj._grants = [
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-             'column': 'col1', 'is_partial_revoke': False, 'grant_option': False}
+             'column': 'col1', 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False}
         ]
         result = self.obj._privilege_fully_present('foo.bar', {'SELECT': ['col1', 'col2']})
         assert result is False
@@ -701,9 +729,9 @@ class TestClickHouseGrantsPartialRevokes:
     def test_privilege_fully_present_db_table_column_with_column_multiple_all_present(self):
         self.obj._grants = [
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-             'column': 'col1', 'is_partial_revoke': False, 'grant_option': False},
+             'column': 'col1', 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False},
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-             'column': 'col2', 'is_partial_revoke': False, 'grant_option': False}
+             'column': 'col2', 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False}
         ]
         result = self.obj._privilege_fully_present('foo.bar', {'SELECT': ['col1', 'col2']})
         assert result is True
@@ -711,7 +739,7 @@ class TestClickHouseGrantsPartialRevokes:
     def test_privilege_fully_present_db_table_column_with_column_multiple_some_present(self):
         self.obj._grants = [
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-             'column': 'col1', 'is_partial_revoke': False, 'grant_option': False}
+             'column': 'col1', 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False}
         ]
         result = self.obj._privilege_fully_present('foo.bar', {'SELECT': ['col1', 'col2']})
         assert result is False
@@ -719,7 +747,7 @@ class TestClickHouseGrantsPartialRevokes:
     def test_privilege_fully_present_overlap(self):
         self.obj._grants = [
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': None,
-             'column': None, 'is_partial_revoke': False, 'grant_option': False}
+             'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False}
         ]
         result = self.obj._privilege_fully_present('foo.bar', {'SELECT': []})
         assert result is True
@@ -727,7 +755,7 @@ class TestClickHouseGrantsPartialRevokes:
     def test_privilege_fully_present_overlap_partial_revoke(self):
         self.obj._grants = [
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': None,
-             'column': None, 'is_partial_revoke': False, 'grant_option': False}
+             'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False}
         ]
         result = self.obj._privilege_fully_present('foo.bar', {'SELECT': []}, revoke=1)
         assert result is False
@@ -735,7 +763,7 @@ class TestClickHouseGrantsPartialRevokes:
     def test_privilege_fully_present_revoke_not_present(self):
         self.obj._grants = [
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': None,
-             'column': None, 'is_partial_revoke': False, 'grant_option': False}
+             'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False}
         ]
         result = self.obj._privilege_fully_present('foo.bar', {'INSERT': []}, revoke=1)
         assert result is True
@@ -743,7 +771,7 @@ class TestClickHouseGrantsPartialRevokes:
     def test_privilege_fully_present_revoke_column(self):
         self.obj._grants = [
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-             'column': 'col1', 'is_partial_revoke': True, 'grant_option': False}
+             'column': 'col1', 'is_partial_revoke': True, 'grant_option': False, 'is_wildcard': False}
         ]
         result = self.obj._privilege_fully_present('foo.bar', {'SELECT': ['col1']}, revoke=1)
         assert result is True
@@ -751,14 +779,15 @@ class TestClickHouseGrantsPartialRevokes:
     def test_priv_already_absent_revoke_column(self):
         self.obj._grants = [
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-             'column': 'col1', 'is_partial_revoke': False, 'grant_option': False}
+             'column': 'col1', 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False}
         ]
         result = self.obj._privilege_fully_present('foo.bar', {'SELECT': ['col1']}, revoke=1)
         assert result is False
 
     def test_privilege_fully_present_object_type_empty(self):
         self.obj._grants = [
-            {'access_type': 'READ', 'access_object': '', 'database': None, 'table': None, 'column': None, 'is_partial_revoke': False, 'grant_option': False}
+            {'access_type': 'READ', 'access_object': '', 'database': None, 'table': None, 'column': None,
+             'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False}
         ]
         result = self.obj._privilege_fully_present('*', {'READ': []})
         assert result is True
@@ -775,7 +804,8 @@ class TestClickHouseGrantsPartialRevokes:
 
     def test_privilege_fully_present_object_type_subpart(self):
         self.obj._grants = [
-            {'access_type': 'READ', 'access_object': '', 'database': None, 'table': None, 'column': None, 'is_partial_revoke': False, 'grant_option': False}
+            {'access_type': 'READ', 'access_object': '', 'database': None, 'table': None, 'column': None,
+             'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False}
         ]
         result = self.obj._privilege_fully_present('POSTGRES', {'READ': []})
         assert result is True
@@ -783,14 +813,15 @@ class TestClickHouseGrantsPartialRevokes:
     def test_privilege_fully_present_object_type_expand(self):
         self.obj._grants = [
             {'access_type': 'READ', 'access_object': 'POSTGRES', 'database': None, 'table': None,
-             'column': None, 'is_partial_revoke': False, 'grant_option': False}
+             'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False}
         ]
         result = self.obj._privilege_fully_present('*', {'READ': []})
         assert result is False
 
     def test_privilege_fully_present_object_type_partial_revoke(self):
         self.obj._grants = [
-            {'access_type': 'READ', 'access_object': '', 'database': None, 'table': None, 'column': None, 'is_partial_revoke': False, 'grant_option': False}
+            {'access_type': 'READ', 'access_object': '', 'database': None, 'table': None, 'column': None,
+             'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False}
         ]
         result = self.obj._privilege_fully_present('POSTGRES', {'READ': []}, revoke=1)
         assert result is False
@@ -798,7 +829,7 @@ class TestClickHouseGrantsPartialRevokes:
     def test_privilege_partial_revoke_from_all(self):
         self.obj._grants = [
             {'access_type': 'ALL', 'access_object': '', 'database': None, 'table': None,
-             'column': None, 'is_partial_revoke': False, 'grant_option': False}
+             'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False}
         ]
         result = self.obj._privilege_fully_present('system.*', {'SELECT': []}, revoke=1)
         assert result is False
@@ -806,7 +837,7 @@ class TestClickHouseGrantsPartialRevokes:
     def test_privilege_grant_all_already_cover_by_asterix(self):
         self.obj._grants = [
             {'access_type': 'ALL', 'access_object': '', 'database': None, 'table': None,
-             'column': None, 'is_partial_revoke': False, 'grant_option': False}
+             'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False}
         ]
         result = self.obj._privilege_fully_present('system.*', {'SELECT': []})
         assert result is True
@@ -814,9 +845,41 @@ class TestClickHouseGrantsPartialRevokes:
     def test_privilege_all_already_cover_by_database(self):
         self.obj._grants = [
             {'access_type': 'ALL', 'access_object': '', 'database': 'system', 'table': None,
-             'column': None, 'is_partial_revoke': False, 'grant_option': False}
+             'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False}
         ]
         result = self.obj._privilege_fully_present('system.*', {'SELECT': []})
+        assert result is True
+
+    def test_privilege_fully_present_with_exact_table_wildcard(self):
+        self.obj._grants = [
+            {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
+             'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': True}
+        ]
+        result = self.obj._privilege_fully_present('foo.bar*', {'SELECT': []})
+        assert result is True
+
+    def test_privilege_fully_present_with_table_wildcard(self):
+        self.obj._grants = [
+            {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
+             'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': True}
+        ]
+        result = self.obj._privilege_fully_present('foo.bar', {'SELECT': []})
+        assert result is True
+
+    def test_privilege_fully_present_with_db_exact_wildcard(self):
+        self.obj._grants = [
+            {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': None,
+             'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': True}
+        ]
+        result = self.obj._privilege_fully_present('foo*.*', {'SELECT': []})
+        assert result is True
+
+    def test_privilege_fully_present_with_db_wildcard(self):
+        self.obj._grants = [
+            {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': None,
+             'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': True}
+        ]
+        result = self.obj._privilege_fully_present('foo.*', {'SELECT': []})
         assert result is True
 
     def test_pending_grant_rows(self):
@@ -825,7 +888,7 @@ class TestClickHouseGrantsPartialRevokes:
         ])
         assert result == [
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': None,
-             'column': None, 'is_partial_revoke': 0, 'grant_option': 0}
+             'column': None, 'is_partial_revoke': 0, 'grant_option': 0, 'is_wildcard': 0}
         ]
 
     def test_pending_grant_rows_object_types(self):
@@ -837,15 +900,15 @@ class TestClickHouseGrantsPartialRevokes:
         ])
         assert result == [
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-             'column': 'a', 'is_partial_revoke': 0, 'grant_option': False},
+             'column': 'a', 'is_partial_revoke': 0, 'grant_option': False, 'is_wildcard': 0},
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-             'column': 'b', 'is_partial_revoke': 0, 'grant_option': False},
+             'column': 'b', 'is_partial_revoke': 0, 'grant_option': False, 'is_wildcard': 0},
             {'access_type': 'CREATE USER', 'access_object': '', 'database': None, 'table': None,
-             'column': None, 'is_partial_revoke': 0, 'grant_option': True},
+             'column': None, 'is_partial_revoke': 0, 'grant_option': True, 'is_wildcard': 0},
             {'access_type': 'READ', 'access_object': 'POSTGRES', 'database': None, 'table': None,
-             'column': None, 'is_partial_revoke': 0, 'grant_option': False},
+             'column': None, 'is_partial_revoke': 0, 'grant_option': False, 'is_wildcard': 0},
             {'access_type': 'READ', 'access_object': '', 'database': None, 'table': None,
-             'column': None, 'is_partial_revoke': 0, 'grant_option': False},
+             'column': None, 'is_partial_revoke': 0, 'grant_option': False, 'is_wildcard': 0},
         ]
 
     def test_privilege_fully_present_revoke_source_granted_in_same_run(self):
@@ -870,9 +933,9 @@ class TestClickHouseGrantsPartialRevokes:
         # make the module revoke it again.
         self.obj._grants = [
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': None,
-             'column': None, 'is_partial_revoke': 0, 'grant_option': 0},
+             'column': None, 'is_partial_revoke': 0, 'grant_option': 0, 'is_wildcard': 0},
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-             'column': None, 'is_partial_revoke': 1, 'grant_option': 0},
+             'column': None, 'is_partial_revoke': 1, 'grant_option': 0, 'is_wildcard': 0},
         ]
         pending = self.obj._pending_grant_rows([({'INSERT': []}, 'foo.*', False)])
         result = self.obj._privilege_fully_present('foo.bar', {'SELECT': []}, revoke=1,
@@ -1006,9 +1069,37 @@ class TestClickHouseGrantsPartialRevokes:
         # A table level grant carries an empty access_object too, but it
         # must not be treated as a match for an access object request.
         grant = {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-                 'column': None, 'is_partial_revoke': 0, 'grant_option': 0}
+                 'column': None, 'is_partial_revoke': 0, 'grant_option': 0, 'is_wildcard': 0}
         assert self.obj._grant_matches_object(grant, 'POSTGRES') is False
         assert self.obj._grant_matches_object(grant, '*') is False
+
+    @pytest.mark.parametrize(
+        'obj,expected',
+        [
+            ("*.*", (None, None, False)),
+            ("foo.bar", ("foo", "bar", False)),
+            ("foo.bar*", ("foo", "bar", True)),
+            ("foo*.*", ("foo", None, True)),
+        ]
+    )
+    def test_extract_wildcard_from_obj(self, obj, expected):
+        assert self.obj._extract_wildcard_from_obj(obj) == expected
+        self.mock_module.fail_json.assert_not_called()
+
+    @pytest.mark.parametrize(
+        'obj',
+        [
+            "*.bar",
+            "foo*.bar*",
+            "foo*.bar",
+            "*.*bar",
+        ]
+    )
+    def test_extract_incorrect_wildcard_from_obj(self, obj):
+        self.mock_module.fail_json.side_effect = SystemExit(1)
+        with pytest.raises(SystemExit):
+            self.obj._extract_wildcard_from_obj(obj)
+        self.mock_module.fail_json.assert_called_once()
 
 
 class TestClickHouseGrantsUpdateRevokes:
@@ -1052,7 +1143,7 @@ class TestClickHouseGrantsUpdateRevokes:
         self.mock_execute_query.return_value = [('GRANT SELECT ON foo.* TO alice',)]
         self.obj._grants = [
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': None,
-             'column': None, 'is_partial_revoke': 0, 'grant_option': 0}
+             'column': None, 'is_partial_revoke': 0, 'grant_option': 0, 'is_wildcard': 0}
         ]
 
         changed = self.obj.update()
@@ -1065,7 +1156,7 @@ class TestClickHouseGrantsUpdateRevokes:
         self.mock_execute_query.return_value = [('GRANT SELECT ON foo.* TO alice',)]
         self.obj._grants = [
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': None,
-             'column': None, 'is_partial_revoke': 0, 'grant_option': 0}
+             'column': None, 'is_partial_revoke': 0, 'grant_option': 0, 'is_wildcard': 0}
         ]
 
         self.obj.update()
@@ -1112,9 +1203,9 @@ class TestClickHouseGrantsUpdateRevokes:
         self.mock_execute_query.return_value = []
         self.obj._grants = [
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-             'column': None, 'is_partial_revoke': 0, 'grant_option': 0},
+             'column': None, 'is_partial_revoke': 0, 'grant_option': 0, 'is_wildcard': 0},
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-             'column': 'a', 'is_partial_revoke': 1, 'grant_option': 0}
+             'column': 'a', 'is_partial_revoke': 1, 'grant_option': 0, 'is_wildcard': 0}
         ]
 
         changed = self.obj.update()
@@ -1130,9 +1221,9 @@ class TestClickHouseGrantsUpdateRevokes:
         self.mock_execute_query.return_value = [('GRANT SELECT ON foo.* TO alice',)]
         self.obj._grants = [
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': None,
-             'column': None, 'is_partial_revoke': 0, 'grant_option': 0},
+             'column': None, 'is_partial_revoke': 0, 'grant_option': 0, 'is_wildcard': 0},
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-             'column': None, 'is_partial_revoke': 1, 'grant_option': 0},
+             'column': None, 'is_partial_revoke': 1, 'grant_option': 0, 'is_wildcard': 0},
         ]
 
         changed = self.obj.update()
@@ -1146,7 +1237,7 @@ class TestClickHouseGrantsUpdateRevokes:
         self.mock_execute_query.return_value = [('GRANT SELECT ON foo.* TO alice',)]
         self.obj._grants = [
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': None,
-             'column': None, 'is_partial_revoke': 0, 'grant_option': 0}
+             'column': None, 'is_partial_revoke': 0, 'grant_option': 0, 'is_wildcard': 0}
         ]
         self.mock_execute_query.reset_mock()
 
@@ -1187,13 +1278,13 @@ class TestClickHouseGrantsLiftPartialRevokes:
                                     grantee="alice")
         self.obj._grants = [
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': None,
-             'column': None, 'is_partial_revoke': 0, 'grant_option': 0},
+             'column': None, 'is_partial_revoke': 0, 'grant_option': 0, 'is_wildcard': 0},
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
-             'column': None, 'is_partial_revoke': 1, 'grant_option': 0},
+             'column': None, 'is_partial_revoke': 1, 'grant_option': 0, 'is_wildcard': 0},
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'baz',
-             'column': 'a', 'is_partial_revoke': 1, 'grant_option': 0},
+             'column': 'a', 'is_partial_revoke': 1, 'grant_option': 0, 'is_wildcard': 0},
             {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'baz',
-             'column': 'b', 'is_partial_revoke': 1, 'grant_option': 0},
+             'column': 'b', 'is_partial_revoke': 1, 'grant_option': 0, 'is_wildcard': 0},
         ]
         self.mock_execute_query.reset_mock()
 
