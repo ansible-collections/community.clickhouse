@@ -1,0 +1,2 @@
+bugfixes:
+  - clickhouse_grants - make passing wildcard in obj idempotent. For now only same scope is detected ex foo.bar == foo.bar*. Only partial revokes affected. Required ClickHouse version 26.7 or later.
