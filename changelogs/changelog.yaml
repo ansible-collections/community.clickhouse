@@ -525,3 +525,26 @@ releases:
     - 232-lazy-loading-quotas.yml
     - normalize-data-size-in-settings.yml
     release_date: '2026-09-29'
+  2.5.0:
+    changes:
+      bugfixes:
+      - clickhouse_grants - make passing wildcard in obj idempotent. For now only
+        same scope is detected ex foo.bar == foo.bar*. Only partial revokes affected.
+        Required ClickHouse version 26.7 or later.
+      - "clickhouse_grants - properly handle wildcard passed in obj. Previously it
+        was normalized and passed literal string not wildcard. Only partial revokes
+        was effected. Ex. db.table* \u2192 `db`.`table`*"
+      minor_changes:
+      - clickhouse_grants - ``state=absent`` with the ``partial_revokes`` option now
+        removes only the listed partial revokes instead of revoking all privileges.
+      - clickhouse_grants - partial revokes no longer require ClickHouse 25.8 or later.
+        Single element objects like ``POSTGRES`` still do.
+      release_summary: This is a minor release of the ``community.clickhouse`` collection.
+        Release contains mostly changes in ``clickhouse_grants`` module.
+    fragments:
+    - 2.5.0.yml
+    - grants-absent-partial-revokes.yml
+    - grants-make-wildcard-idempotent.yml
+    - grants-properly-handle-wildcard-in-normalization.yml
+    - remove-version-limit-on-partial-revoke.yml
+    release_date: '2026-12-07'

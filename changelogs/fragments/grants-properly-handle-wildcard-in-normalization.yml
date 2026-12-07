@@ -1,2 +1,0 @@
-bugfixes:
-  - clickhouse_grants - properly handle wildcard passed in obj. Previously it was normalized and passed literal string not wildcard. Only partial revokes was effected. Ex. db.table* → `db`.`table`*
