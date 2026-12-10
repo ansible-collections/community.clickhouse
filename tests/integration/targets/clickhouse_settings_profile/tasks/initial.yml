@@ -188,6 +188,41 @@
     that:
       - result.changed == false
 
+- name: Create settings profile passing int
+  community.clickhouse.clickhouse_settings_profile:
+    name: test_profile
+    settings:
+      format_regexp_skip_unmatched:
+        value: 1
+  register: result
+
+- name: Check the return values
+  ansible.builtin.assert:
+    that:
+      - result.changed == true
+
+- name: Check
+  community.clickhouse.clickhouse_client:
+    execute: "show create settings profile test_profile"
+
+- name: Create settings profile passing bool - idempotency
+  community.clickhouse.clickhouse_settings_profile:
+    name: test_profile
+    settings:
+      format_regexp_skip_unmatched:
+        value: true
+  register: result
+
+- name: Check the return values
+  ansible.builtin.assert:
+    that:
+      - result.changed == false
+
+- name: Drop settings profile
+  community.clickhouse.clickhouse_settings_profile:
+    name: test_profile
+    state: absent
+
 - name: Create settings profile on cluster
   community.clickhouse.clickhouse_settings_profile:
     name: test_profile

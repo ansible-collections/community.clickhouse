@@ -1,0 +1,2 @@
+minor_changes:
+  - settings(_profiles) - normalize bool values into 0|1 just like clickhouse store them. From now it will be idempotent (https://github.com/ansible-collections/community.clickhouse/issues/264).
