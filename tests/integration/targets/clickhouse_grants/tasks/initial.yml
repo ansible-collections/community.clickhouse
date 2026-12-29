@@ -226,6 +226,47 @@
     - result is not changed
     - result.executed_statements | length == 0
 
+- name: Grant column privileges with mixed case
+  register: result
+  community.clickhouse.clickhouse_grants:
+    state: present
+    grantee: alice
+    privileges:
+      - object: 'foo.test_table3'
+        privs:
+          "select(Col1)": false
+
+- name: Check column case is kept
+  ansible.builtin.assert:
+    that:
+    - result is changed
+    - result.executed_statements == ["GRANT SELECT(Col1) ON foo.test_table3 TO 'alice'"]
+
+- name: Query database to verify column case
+  register: db_grants_case
+  community.clickhouse.clickhouse_client:
+    execute: "SHOW GRANTS FOR alice"
+
+- name: Verify column case in database
+  ansible.builtin.assert:
+    that:
+    - "'SELECT(Col1) ON foo.test_table3' in db_grants_case.result | string"
+
+- name: Grant column privileges with mixed case again for idempotency
+  register: result
+  community.clickhouse.clickhouse_grants:
+    state: present
+    grantee: alice
+    privileges:
+      - object: 'foo.test_table3'
+        privs:
+          "select(Col1)": false
+
+- name: Check column privileges idempotency
+  ansible.builtin.assert:
+    that:
+    - result is not changed
+
 - name: Revoke all from alice for cleanup
   community.clickhouse.clickhouse_client:
     execute: "REVOKE ALL ON *.* FROM alice"

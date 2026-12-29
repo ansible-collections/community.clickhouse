@@ -1,0 +1,3 @@
+bugfixes:
+  - clickhouse_grants - column names in privileges like ``SELECT(Col1)`` are no longer converted to upper case. Only privilege names are
+    (https://github.com/ansible-collections/community.clickhouse/issues/238).

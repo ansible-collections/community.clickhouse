@@ -11,6 +11,7 @@ from ansible_collections.community.clickhouse.plugins.modules.clickhouse_grants 
     executed_statements,
     grants_columns,
     grants_select_columns,
+    normalize_priv,
 )
 
 
@@ -81,6 +82,20 @@ class TestGrantRegex:
         """Test that GRANT_REGEX doesn't match invalid statements"""
         match = GRANT_REGEX.match(invalid_statement)
         assert match is None
+
+
+@pytest.mark.parametrize(
+    'priv,expected',
+    [
+        ('select', 'SELECT'),
+        ('SELECT(x)', 'SELECT(x)'),
+        ('select(Col1, col2)', 'SELECT(Col1, col2)'),
+        ('alter update(Col1)', 'ALTER UPDATE(Col1)'),
+        ('select(Col1), insert', 'SELECT(Col1), INSERT'),
+    ]
+)
+def test_normalize_priv(priv, expected):
+    assert normalize_priv(priv) == expected
 
 
 class TestClickHouseGrantsGet:
@@ -177,7 +192,7 @@ class TestClickHouseGrantsGet:
     def test_get_column_level_privileges(self, mock_execute):
         """Test parsing column-level privileges"""
         mock_execute.return_value = [
-            ('GRANT SELECT(x) ON foo.test_table TO alice',),
+            ('GRANT SELECT(x), INSERT(Col1) ON foo.test_table TO alice',),
         ]
 
         grants_obj = ClickHouseGrants(self.mock_module, self.mock_client, 'alice')
@@ -187,7 +202,8 @@ class TestClickHouseGrantsGet:
 
         assert result == {
             'foo.test_table': {
-                'SELECT(X)': False,  # Note: uppercase conversion
+                'SELECT(x)': False,
+                'INSERT(Col1)': False,
             }
         }
 
@@ -366,6 +382,7 @@ class TestClickHouseGrantsGetDesiredGrants:
                     'privs': {
                         'select': True,  # lowercase
                         'InSeRt': False,  # mixed case
+                        'alter update(Col1)': False,  # column case kept
                     }
                 }
             ]
@@ -380,6 +397,7 @@ class TestClickHouseGrantsGetDesiredGrants:
             'foo.*': {
                 'SELECT': True,  # Uppercase
                 'INSERT': False,  # Uppercase
+                'ALTER UPDATE(Col1)': False,
             }
         }
 
