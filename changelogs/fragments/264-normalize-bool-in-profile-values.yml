@@ -1,0 +1,4 @@
+bugfixes:
+  - clickhouse_user - normalize bool values in ``settings`` into 0|1 just like ClickHouse store them. From now it will be idempotent (https://github.com/ansible-collections/community.clickhouse/issues/264).
+  - clickhouse_role - normalize bool values in ``settings`` into 0|1 just like ClickHouse store them. From now it will be idempotent (https://github.com/ansible-collections/community.clickhouse/issues/264).
+  - clickhouse_settings_prolfiles - normalize bool values in ``settings`` into 0|1 just like ClickHouse store them. From now it will be idempotent (https://github.com/ansible-collections/community.clickhouse/issues/264).

@@ -188,6 +188,89 @@
     that:
       - result.changed == false
 
+- name: Create settings profile passing int - true
+  community.clickhouse.clickhouse_settings_profile:
+    name: test_profile
+    settings:
+      format_regexp_skip_unmatched:
+        value: 1
+  register: result
+
+- name: Check the return values
+  ansible.builtin.assert:
+    that:
+      - result.changed == true
+
+- name: Create settings profile passing int - true - idempotency
+  community.clickhouse.clickhouse_settings_profile:
+    name: test_profile
+    settings:
+      format_regexp_skip_unmatched:
+        value: 1
+  register: result
+
+- name: Check the return values
+  ansible.builtin.assert:
+    that:
+      - result.changed == false
+
+- name: Create settings profile passing bool - true - idempotency
+  community.clickhouse.clickhouse_settings_profile:
+    name: test_profile
+    settings:
+      format_regexp_skip_unmatched:
+        value: true
+  register: result
+
+- name: Check the return values
+  ansible.builtin.assert:
+    that:
+      - result.changed == false
+
+- name: Create settings profile passing int - false
+  community.clickhouse.clickhouse_settings_profile:
+    name: test_profile
+    settings:
+      format_regexp_skip_unmatched:
+        value: 0
+  register: result
+
+- name: Check the return values
+  ansible.builtin.assert:
+    that:
+      - result.changed == true
+
+- name: Create settings profile passing int - false - idempotency
+  community.clickhouse.clickhouse_settings_profile:
+    name: test_profile
+    settings:
+      format_regexp_skip_unmatched:
+        value: 0
+  register: result
+
+- name: Check the return values
+  ansible.builtin.assert:
+    that:
+      - result.changed == false
+
+- name: Create settings profile passing bool - false - idempotency
+  community.clickhouse.clickhouse_settings_profile:
+    name: test_profile
+    settings:
+      format_regexp_skip_unmatched:
+        value: false
+  register: result
+
+- name: Check the return values
+  ansible.builtin.assert:
+    that:
+      - result.changed == false
+
+- name: Drop settings profile
+  community.clickhouse.clickhouse_settings_profile:
+    name: test_profile
+    state: absent
+
 - name: Create settings profile on cluster
   community.clickhouse.clickhouse_settings_profile:
     name: test_profile

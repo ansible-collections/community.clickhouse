@@ -183,6 +183,8 @@ class EntitySettings():
     def _normalize_value(self, value):
         if value is None:
             return None
+        if isinstance(value, bool):
+            return str(int(value))
         if POSSIBLE_SIZE_PATTERN.match(str(value)):
             return str(self._normalize_settings_value_bytes(value))
         return str(value)
