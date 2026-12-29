@@ -674,16 +674,19 @@ class ClickHouseGrants():
                 (
                     grant['database'] == database
                     and grant['table'] == table
+                    # Exact grant does not cover a wildcard request.
+                    and (not is_wildcard or bool(grant['is_wildcard']))
                 )
                 # *.*
                 or (
                     grant['database'] is None
                     and grant['table'] is None
                 )
-                # db[*].*
+                # db[*].* covers its tables
                 or (
                     grant['database'] == database
                     and grant['table'] is None
+                    and table is not None
                 )
             )
 
