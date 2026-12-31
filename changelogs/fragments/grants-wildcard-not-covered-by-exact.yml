@@ -1,0 +1,3 @@
+bugfixes:
+  - clickhouse_grants - exact object like ``foo.*`` or ``foo.bar`` is no longer treated as covering wildcard object like ``foo*.*`` or ``foo.bar*``.
+    Only partial revokes affected, where the wildcard revoke was skipped.

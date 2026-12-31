@@ -667,6 +667,18 @@ class TestClickHouseGrantsPartialRevokes:
                 "foo.bar",
                 True,
             ),
+            (
+                {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': None,
+                 'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False},
+                "foo*.*",
+                False,
+            ),
+            (
+                {'access_type': 'SELECT', 'access_object': '', 'database': 'foo', 'table': 'bar',
+                 'column': None, 'is_partial_revoke': False, 'grant_option': False, 'is_wildcard': False},
+                "foo.bar*",
+                False,
+            ),
         ]
     )
     def test_grant_matches_object(self, grant, obj, expected):
